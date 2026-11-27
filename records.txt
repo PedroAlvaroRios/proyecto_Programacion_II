@@ -1,2 +1,4 @@
 # ESCAPE ROOM DE ALGEBRA - REGISTRO DE RECORDS
 # Formato: fecha;nombre;DIFICULTAD;victoria;salas;totalSalas;puntaje;tiempoRestante
+2026-11-27 08:24;mnarjfaga;DIFICIL;true;7;7;2310;395
+2026-11-27 18:07;Jugador;DIFICIL;false;0;7;0;0

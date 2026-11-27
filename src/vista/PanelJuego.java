@@ -22,10 +22,12 @@ import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 
@@ -44,11 +46,12 @@ public class PanelJuego extends JPanel {
     private static final Color VERDE = new Color(90, 210, 130);
     private static final Color ROJO = new Color(235, 90, 90);
     private static final Color AZUL = new Color(90, 150, 255);
+    private static final Color CIAN = new Color(130, 215, 255);
 
     private final Font fTitulo = new Font("SansSerif", Font.BOLD, 38);
     private final Font fGrande = new Font("SansSerif", Font.BOLD, 25);
-    private final Font fEcuacion = new Font("SansSerif", Font.BOLD, 32);
-    private final Font fOpcion = new Font("SansSerif", Font.BOLD, 20);
+    private final Font fEcuacion = new Font("SansSerif", Font.BOLD, 30);
+    private final Font fOpcion = new Font("SansSerif", Font.BOLD, 19);
     private final Font fNeg = new Font("SansSerif", Font.BOLD, 17);
     private final Font fNormal = new Font("SansSerif", Font.PLAIN, 17);
     private final Font fPaso = new Font("SansSerif", Font.PLAIN, 16);
@@ -64,9 +67,15 @@ public class PanelJuego extends JPanel {
     private int ultimoArrastreX = -1;
     private long ultimo = System.nanoTime();
 
+    // Scroll del menú Toggle de ejercicios
+    private final Rectangle areaTemas = new Rectangle(48, 112, 782, 384);
+    private final Rectangle barraScroll = new Rectangle(840, 112, 16, 384);
+    private int scrollTemas = 0;
+    private boolean arrastrandoScroll = false;
+    private int offsetArrastreScrollY = 0;
+
     // Zonas clicables
     private final Rectangle[] btnMenu = new Rectangle[5];
-    private final Rectangle[] btnTemas = new Rectangle[TipoProblema.values().length];
     private final Rectangle btnActivarTodos = new Rectangle(180, 545, 250, 48);
     private final Rectangle btnVolverTemas = new Rectangle(470, 545, 250, 48);
 
@@ -107,17 +116,28 @@ public class PanelJuego extends JPanel {
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                Point p = e.getPoint();
                 ultimoArrastreX = e.getX();
-                clic(e.getPoint());
+
+                if (juego.getEstado() == Estado.TEMAS && iniciarArrastreScroll(p)) {
+                    return;
+                }
+                clic(p);
             }
 
             @Override
             public void mouseReleased(MouseEvent e) {
                 ultimoArrastreX = -1;
+                arrastrandoScroll = false;
             }
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                raton = e.getPoint();
+                if (juego.getEstado() == Estado.TEMAS && arrastrandoScroll) {
+                    actualizarScrollPorArrastre(e.getY());
+                    return;
+                }
                 if (juego.getEstado() == Estado.EXPLORANDO && ultimoArrastreX >= 0) {
                     int deltaX = e.getX() - ultimoArrastreX;
                     ultimoArrastreX = e.getX();
@@ -132,6 +152,13 @@ public class PanelJuego extends JPanel {
         };
         addMouseListener(raton1);
         addMouseMotionListener(raton1);
+
+        // Rueda del ratón para deslizar la lista de ejercicios en el menú Toggle
+        addMouseWheelListener(e -> {
+            if (juego.getEstado() == Estado.TEMAS) {
+                scrollTemas = limitarScroll(scrollTemas + e.getWheelRotation() * 34);
+            }
+        });
 
         Timer timer = new Timer(16, e -> {
             long ahora = System.nanoTime();
@@ -164,17 +191,91 @@ public class PanelJuego extends JPanel {
         for (int i = 0; i < 5; i++) {
             btnMenu[i] = new Rectangle(230, 220 + i * 60, 440, 50);
         }
-        for (int i = 0; i < btnTemas.length; i++) {
-            int col = i / 5;
-            int fila = i % 5;
-            btnTemas[i] = new Rectangle(60 + col * 405, 135 + fila * 70, 375, 58);
-        }
         for (int i = 0; i < 4; i++) {
             cajas[i] = new Rectangle(60 + (i % 2) * 400, 360 + (i / 2) * 80, 380, 66);
         }
         for (int i = 0; i < 3; i++) {
             tabs[i] = new Rectangle(150 + i * 200, 100, 190, 44);
             btnFin[i] = new Rectangle(40 + i * 290, 540, 270, 50);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Lógica de scroll para el menú Toggle de ejercicios
+    // ------------------------------------------------------------------
+
+    private int getMaxScrollTemas() {
+        int filas = (TipoProblema.values().length + 1) / 2;
+        int alturaContenido = 10 + filas * 68;
+        return Math.max(0, alturaContenido - areaTemas.height);
+    }
+
+    private int limitarScroll(int valor) {
+        return Math.max(0, Math.min(getMaxScrollTemas(), valor));
+    }
+
+    private Rectangle rectTema(int i) {
+        int col = i % 2;
+        int fila = i / 2;
+        int x = areaTemas.x + 10 + col * 387;
+        int y = areaTemas.y + 8 + fila * 68 - scrollTemas;
+        return new Rectangle(x, y, 375, 58);
+    }
+
+    private Rectangle rectThumbScroll() {
+        int maxScroll = getMaxScrollTemas();
+        if (maxScroll <= 0) return new Rectangle(barraScroll);
+        int alturaContenido = areaTemas.height + maxScroll;
+        int thumbH = Math.max(40, (int) ((double) areaTemas.height * areaTemas.height / alturaContenido));
+        int recorrido = barraScroll.height - thumbH;
+        int thumbY = barraScroll.y + (int) Math.round((double) scrollTemas / maxScroll * recorrido);
+        return new Rectangle(barraScroll.x, thumbY, barraScroll.width, thumbH);
+    }
+
+    private boolean iniciarArrastreScroll(Point p) {
+        if (getMaxScrollTemas() <= 0) return false;
+        Rectangle thumb = rectThumbScroll();
+        if (thumb.contains(p)) {
+            arrastrandoScroll = true;
+            offsetArrastreScrollY = p.y - thumb.y;
+            return true;
+        }
+        if (barraScroll.contains(p)) {
+            arrastrandoScroll = true;
+            offsetArrastreScrollY = thumb.height / 2;
+            actualizarScrollPorArrastre(p.y);
+            return true;
+        }
+        return false;
+    }
+
+    private void actualizarScrollPorArrastre(int mouseY) {
+        int maxScroll = getMaxScrollTemas();
+        if (maxScroll <= 0) return;
+        Rectangle thumb = rectThumbScroll();
+        int recorrido = barraScroll.height - thumb.height;
+        if (recorrido <= 0) return;
+        double ratio = (double) (mouseY - offsetArrastreScrollY - barraScroll.y) / recorrido;
+        ratio = Math.max(0.0, Math.min(1.0, ratio));
+        scrollTemas = (int) Math.round(ratio * maxScroll);
+    }
+
+    private void asegurarTemaVisible() {
+        int fila = juego.getIndiceTema() / 2;
+        int top = 8 + fila * 68;
+        int bottom = top + 58;
+        if (top < scrollTemas) {
+            scrollTemas = limitarScroll(top - 8);
+        } else if (bottom > scrollTemas + areaTemas.height) {
+            scrollTemas = limitarScroll(bottom - areaTemas.height + 10);
+        }
+    }
+
+    private String nombreArchivoRecords() {
+        try {
+            return Paths.get(Config.ARCHIVO_RECORDS).getFileName().toString();
+        } catch (Exception e) {
+            return "records.txt";
         }
     }
 
@@ -188,18 +289,34 @@ public class PanelJuego extends JPanel {
             case MENU:
                 if (k == KeyEvent.VK_UP) juego.moverMenu(-1);
                 else if (k == KeyEvent.VK_DOWN) juego.moverMenu(1);
-                else if (k == KeyEvent.VK_ENTER) juego.activarOpcionMenu();
-                else if (k == KeyEvent.VK_BACK_SPACE) juego.borrarCaracter();
+                else if (k == KeyEvent.VK_ENTER) {
+                    scrollTemas = 0;
+                    juego.activarOpcionMenu();
+                } else if (k == KeyEvent.VK_BACK_SPACE) juego.borrarCaracter();
                 else juego.escribirCaracter(e.getKeyChar());
                 break;
 
             case TEMAS:
-                if (k == KeyEvent.VK_UP) juego.moverTema(-1);
-                else if (k == KeyEvent.VK_DOWN) juego.moverTema(1);
-                else if (k == KeyEvent.VK_LEFT || k == KeyEvent.VK_RIGHT) juego.moverTema(5);
-                else if (k == KeyEvent.VK_SPACE || k == KeyEvent.VK_ENTER) juego.toggleTemaSeleccionado();
-                else if (k == KeyEvent.VK_A) juego.activarTodosTipos();
-                else if (k == KeyEvent.VK_ESCAPE) juego.volverAlMenu();
+                if (k == KeyEvent.VK_UP) {
+                    juego.moverTema(-2);
+                    asegurarTemaVisible();
+                } else if (k == KeyEvent.VK_DOWN) {
+                    juego.moverTema(2);
+                    asegurarTemaVisible();
+                } else if (k == KeyEvent.VK_LEFT) {
+                    juego.moverTema(-1);
+                    asegurarTemaVisible();
+                } else if (k == KeyEvent.VK_RIGHT) {
+                    juego.moverTema(1);
+                    asegurarTemaVisible();
+                } else if (k == KeyEvent.VK_SPACE || k == KeyEvent.VK_ENTER) {
+                    juego.toggleTemaSeleccionado();
+                } else if (k == KeyEvent.VK_A) {
+                    juego.activarTodosTipos();
+                } else if (k == KeyEvent.VK_ESCAPE) {
+                    scrollTemas = 0;
+                    juego.volverAlMenu();
+                }
                 break;
 
             case RECORDS:
@@ -253,6 +370,7 @@ public class PanelJuego extends JPanel {
             case MENU:
                 for (int i = 0; i < btnMenu.length; i++) {
                     if (btnMenu[i].contains(p)) {
+                        scrollTemas = 0;
                         juego.elegirOpcionMenu(i);
                         return;
                     }
@@ -260,15 +378,20 @@ public class PanelJuego extends JPanel {
                 break;
 
             case TEMAS:
-                TipoProblema[] tipos = TipoProblema.values();
-                for (int i = 0; i < btnTemas.length; i++) {
-                    if (btnTemas[i].contains(p)) {
-                        juego.toggleTipo(tipos[i]);
-                        return;
+                if (areaTemas.contains(p)) {
+                    TipoProblema[] tipos = TipoProblema.values();
+                    for (int i = 0; i < tipos.length; i++) {
+                        if (rectTema(i).contains(p)) {
+                            juego.toggleTipo(tipos[i]);
+                            return;
+                        }
                     }
                 }
                 if (btnActivarTodos.contains(p)) juego.activarTodosTipos();
-                else if (btnVolverTemas.contains(p)) juego.volverAlMenu();
+                else if (btnVolverTemas.contains(p)) {
+                    scrollTemas = 0;
+                    juego.volverAlMenu();
+                }
                 break;
 
             case RECORDS:
@@ -393,7 +516,7 @@ public class PanelJuego extends JPanel {
                 t = "Elegir ejercicios (Toggle: " + juego.getCantidadTiposActivos()
                         + "/" + TipoProblema.values().length + " activos)";
             } else {
-                t = "Ver récords (" + Config.ARCHIVO_RECORDS + ")";
+                t = "Ver récords";
             }
             boton(g, btnMenu[i], t, true, i == juego.getOpcionMenu());
         }
@@ -403,30 +526,47 @@ public class PanelJuego extends JPanel {
     }
 
     private void dibujarTemas(Graphics2D g) {
-        textoCentrado(g, "CONFIGURAR EJERCICIOS", ANCHO / 2, 65, fTitulo, ORO);
-        textoCentrado(g, "Activa o desactiva qué tipos de problemas pueden aparecer en el aula",
-                ANCHO / 2, 100, fNormal, TENUE);
+        scrollTemas = limitarScroll(scrollTemas);
+
+        textoCentrado(g, "CONFIGURAR EJERCICIOS", ANCHO / 2, 58, fTitulo, ORO);
+        textoCentrado(g, "Activa o desactiva qué tipos de problemas pueden aparecer (desliza para ver todos)",
+                ANCHO / 2, 92, fPeq, TENUE);
+
+        // Marco del contenedor desplazable
+        g.setColor(new Color(20, 23, 42, 185));
+        g.fillRoundRect(areaTemas.x, areaTemas.y, areaTemas.width, areaTemas.height, 14, 14);
+        g.setColor(BORDE);
+        g.drawRoundRect(areaTemas.x, areaTemas.y, areaTemas.width, areaTemas.height, 14, 14);
+
+        // Recorte para que las tarjetas no se salgan del área visible
+        Shape clipAnterior = g.getClip();
+        g.setClip(areaTemas.x + 2, areaTemas.y + 2, areaTemas.width - 4, areaTemas.height - 4);
 
         TipoProblema[] tipos = TipoProblema.values();
         for (int i = 0; i < tipos.length; i++) {
-            Rectangle r = btnTemas[i];
+            Rectangle r = rectTema(i);
+            if (r.y + r.height < areaTemas.y || r.y > areaTemas.y + areaTemas.height) continue;
+
             boolean activo = juego.isTipoActivo(tipos[i]);
             boolean sel = i == juego.getIndiceTema();
-            boolean hover = r.contains(raton);
+            boolean hover = areaTemas.contains(raton) && r.contains(raton);
 
             g.setColor(activo ? (hover ? new Color(54, 72, 115) : new Color(42, 54, 88))
                     : (hover ? new Color(42, 42, 60) : new Color(30, 32, 48)));
             g.fillRoundRect(r.x, r.y, r.width, r.height, 16, 16);
-            g.setColor(sel ? ORO : (activo ? VERDE : new Color(75, 78, 100)));
+            g.setColor(sel ? ORO : (activo ? (tipos[i].esAlgebra2 ? CIAN : VERDE) : new Color(75, 78, 100)));
             g.setStroke(new BasicStroke(sel ? 3 : 2));
             g.drawRoundRect(r.x, r.y, r.width, r.height, 16, 16);
             g.setStroke(new BasicStroke(1));
 
-            texto(g, tipos[i].nombre, r.x + 16, r.y + 25, fNeg, activo ? TEXTO : TENUE);
-            texto(g, tipos[i].ejemplo, r.x + 16, r.y + 46, fPeq, activo ? TENUE : new Color(110, 114, 135));
+            texto(g, tipos[i].nombre, r.x + 14, r.y + 24, fNeg, activo ? TEXTO : TENUE);
+
+            String subtitulo = (tipos[i].esAlgebra2 ? "[Álg. 2] " : "[Básica] ") + tipos[i].ejemplo;
+            Color colSub = !activo ? new Color(110, 114, 135) : (tipos[i].esAlgebra2 ? CIAN : TENUE);
+            texto(g, subtitulo, r.x + 14, r.y + 45, fPeq, colSub);
 
             // Interruptor visual Toggle ON / OFF
-            int swX = r.x + r.width - 74;
+            int swX = r.x + r.width - 72;
             int swY = r.y + 15;
             int swW = 58;
             int swH = 28;
@@ -437,12 +577,27 @@ public class PanelJuego extends JPanel {
             g.fillOval(knobX, swY + 4, 20, 20);
         }
 
+        g.setClip(clipAnterior);
+
+        // Barra deslizadora (scrollbar) lateral derecha
+        if (getMaxScrollTemas() > 0) {
+            g.setColor(new Color(28, 32, 54));
+            g.fillRoundRect(barraScroll.x, barraScroll.y, barraScroll.width, barraScroll.height, 12, 12);
+            g.setColor(BORDE);
+            g.drawRoundRect(barraScroll.x, barraScroll.y, barraScroll.width, barraScroll.height, 12, 12);
+
+            Rectangle thumb = rectThumbScroll();
+            boolean hoverThumb = thumb.contains(raton) || arrastrandoScroll;
+            g.setColor(hoverThumb ? ORO : AZUL);
+            g.fillRoundRect(thumb.x + 2, thumb.y + 2, thumb.width - 4, thumb.height - 4, 10, 10);
+        }
+
         String m = juego.getMensaje();
         if (!m.isEmpty()) {
-            textoCentrado(g, m, ANCHO / 2, 520, fNeg, ORO);
+            textoCentrado(g, m, ANCHO / 2, 524, fNeg, ORO);
         } else {
-            textoCentrado(g, "Haz clic en cada tarjeta o usa flechas + ESPACIO · Activos: "
-                    + juego.getCantidadTiposActivos() + "/" + tipos.length, ANCHO / 2, 520, fPeq, TENUE);
+            textoCentrado(g, "Rueda del ratón / barra lateral para deslizar · Activos: "
+                    + juego.getCantidadTiposActivos() + "/" + tipos.length, ANCHO / 2, 524, fPeq, TENUE);
         }
 
         boton(g, btnActivarTodos, "Activar todos (A)", true, false);
@@ -452,14 +607,12 @@ public class PanelJuego extends JPanel {
     private void dibujarHudExploracion(Graphics2D g) {
         dibujarBarraSuperior(g);
 
-        // Mira central estilo FPS
         int cx = ANCHO / 2;
         int cy = ALTO / 2;
         g.setColor(new Color(255, 255, 255, 190));
         g.drawLine(cx - 7, cy, cx + 7, cy);
         g.drawLine(cx, cy - 7, cx, cy + 7);
 
-        // Panel lateral derecho con lista de lugares del aula
         List<Estacion> estaciones = juego.getMapa().getEstaciones();
         int panelW = 248;
         int panelX = ANCHO - panelW - 14;
@@ -489,7 +642,6 @@ public class PanelJuego extends JPanel {
             texto(g, icono + e.nombre, panelX + 12, ey, fPeq, col);
         }
 
-        // Mensaje temporal arriba del centro
         String msg = juego.getMensaje();
         if (!msg.isEmpty()) {
             g.setColor(new Color(12, 15, 28, 200));
@@ -497,7 +649,6 @@ public class PanelJuego extends JPanel {
             textoCentrado(g, msg, ANCHO / 2, 476, fNeg, ORO);
         }
 
-        // Cartel interactivo cuando estás cerca de un objeto
         Estacion cerca = juego.getEstacionCercana();
         if (cerca != null) {
             Rectangle prompt = new Rectangle(230, 505, 440, 44);
@@ -515,7 +666,6 @@ public class PanelJuego extends JPanel {
             textoEnCaja(g, txt, prompt, fBoton, Color.WHITE);
         }
 
-        // Barra de controles inferior
         g.setColor(new Color(10, 12, 24, 215));
         g.fillRect(0, ALTO - 34, ANCHO, 34);
         textoCentrado(g, "[WASD] Mover   [←/→ o arrastrar] Girar   [SHIFT] Correr   [E] Interactuar   [M] Mapa   [P] Pausa",
@@ -556,8 +706,8 @@ public class PanelJuego extends JPanel {
             texto(g, p.fecha, 710, ry, fPeq, c);
         }
 
-        textoCentrado(g, "Archivo .txt: " + juego.getRutaRecords(), ANCHO / 2, 536, fPeq, TENUE);
-        textoCentrado(g, "← → cambiar pestaña", ANCHO / 2, 555, fPeq, TENUE);
+        textoCentrado(g, "Guardado en " + nombreArchivoRecords() + "  ·  ← → cambiar pestaña",
+                ANCHO / 2, 550, fPeq, TENUE);
         boton(g, btnVolver, "Volver (ESC)", true, false);
     }
 
@@ -591,11 +741,12 @@ public class PanelJuego extends JPanel {
         texto(g, titulo, 60, 112, fGrande, ORO);
         parrafo(g, p.enunciado, 60, 148, 780, fNormal, TEXTO);
 
+        Rectangle cajaEc = new Rectangle(60, 215, 780, 76);
         g.setColor(new Color(25, 28, 50));
-        g.fillRoundRect(60, 215, 780, 76, 20, 20);
+        g.fillRoundRect(cajaEc.x, cajaEc.y, cajaEc.width, cajaEc.height, 20, 20);
         g.setColor(BORDE);
-        g.drawRoundRect(60, 215, 780, 76, 20, 20);
-        textoCentrado(g, p.ecuacion, ANCHO / 2, 265, fEcuacion, new Color(190, 230, 255));
+        g.drawRoundRect(cajaEc.x, cajaEc.y, cajaEc.width, cajaEc.height, 20, 20);
+        textoEnCajaAjustado(g, p.ecuacion, cajaEc, fEcuacion, 14, new Color(190, 230, 255));
 
         String m = juego.getMensaje();
         if (!m.isEmpty()) textoCentrado(g, m, ANCHO / 2, 338, fNeg, ORO);
@@ -617,9 +768,9 @@ public class PanelJuego extends JPanel {
 
             String t = (i + 1) + ")  " + p.opciones[i];
             Color col = desc ? new Color(110, 110, 130) : TEXTO;
-            textoEnCaja(g, t, r, fOpcion, col);
+            Font fuenteUsada = textoEnCajaAjustado(g, t, r, fOpcion, 12, col);
             if (desc) {
-                int w = g.getFontMetrics(fOpcion).stringWidth(t);
+                int w = g.getFontMetrics(fuenteUsada).stringWidth(t);
                 g.setColor(col);
                 g.drawLine(r.x + r.width / 2 - w / 2, r.y + r.height / 2,
                         r.x + r.width / 2 + w / 2, r.y + r.height / 2);
@@ -638,21 +789,21 @@ public class PanelJuego extends JPanel {
 
         boolean ayuda = juego.isResueltaConAyuda();
         texto(g, ayuda ? "Solución revelada" : "¡Correcto!", 60, 112, fGrande, ayuda ? ORO : VERDE);
-        texto(g, "Problema: " + p.ecuacion, 60, 148, fNormal, TENUE);
-        texto(g, "Respuesta correcta: " + p.opciones[p.correcta], 60, 178, fNeg, VERDE);
+        textoAjustado(g, "Problema: " + p.ecuacion, 60, 148, 780, fNormal, 13, TENUE);
+        textoAjustado(g, "Respuesta correcta: " + p.opciones[p.correcta], 60, 178, 780, fNeg, 13, VERDE);
         g.setColor(BORDE);
         g.drawLine(60, 195, 840, 195);
 
-        boolean compacto = p.pasos.length >= 9;
+        boolean compacto = p.pasos.length >= 8;
         Font fTexto = compacto ? new Font("SansSerif", Font.PLAIN, 14) : fPaso;
-        Font fFlecha = compacto ? new Font("SansSerif", Font.BOLD, 15) : fNeg;
+        Font fFlecha = compacto ? new Font("SansSerif", Font.BOLD, 14) : fNeg;
         int espacio = compacto ? 2 : 5;
 
-        int y = 218;
+        int y = 216;
         for (int i = 0; i < juego.getPasoVisible(); i++) {
             String s = p.pasos[i];
             if (s.startsWith("→")) {
-                y = parrafo(g, s, 90, y, 750, fFlecha, ORO);
+                y = parrafo(g, s, 85, y, 755, fFlecha, ORO);
             } else {
                 y = parrafo(g, s, 60, y, 780, fTexto, TEXTO);
             }
@@ -698,7 +849,7 @@ public class PanelJuego extends JPanel {
         textoCentrado(g, "PUNTAJE FINAL: " + juego.getPuntaje(), ANCHO / 2, 440, fTitulo, ORO);
         textoCentrado(g, "(multiplicador de dificultad ×" + juego.getDificultad().multiplicador + ")",
                 ANCHO / 2, 472, fPeq, TENUE);
-        textoCentrado(g, "Resultado guardado en " + Config.ARCHIVO_RECORDS, ANCHO / 2, 508, fPeq, TENUE);
+        textoCentrado(g, "Resultado guardado en " + nombreArchivoRecords(), ANCHO / 2, 508, fPeq, TENUE);
 
         boton(g, btnFin[0], "Jugar de nuevo (R)", true, true);
         boton(g, btnFin[1], "Menú (M)", true, false);
@@ -717,13 +868,18 @@ public class PanelJuego extends JPanel {
         g.setStroke(new BasicStroke(resaltado ? 3 : 2));
         g.drawRoundRect(r.x, r.y, r.width, r.height, 16, 16);
         g.setStroke(new BasicStroke(1));
-        textoEnCaja(g, texto, r, fBoton, activo ? TEXTO : new Color(120, 120, 140));
+        textoEnCajaAjustado(g, texto, r, fBoton, 12, activo ? TEXTO : new Color(120, 120, 140));
     }
 
     private void texto(Graphics2D g, String s, int x, int y, Font f, Color c) {
         g.setFont(f);
         g.setColor(c);
         g.drawString(s, x, y);
+    }
+
+    private void textoAjustado(Graphics2D g, String s, int x, int y, int maxAncho, Font base, int minTam, Color c) {
+        Font f = ajustarFuente(g, s, base, minTam, maxAncho);
+        texto(g, s, x, y, f, c);
     }
 
     private void textoCentrado(Graphics2D g, String s, int cx, int y, Font f, Color c) {
@@ -745,6 +901,22 @@ public class PanelJuego extends JPanel {
         int x = r.x + (r.width - fm.stringWidth(s)) / 2;
         int y = r.y + (r.height + fm.getAscent() - fm.getDescent()) / 2;
         g.drawString(s, x, y);
+    }
+
+    private Font textoEnCajaAjustado(Graphics2D g, String s, Rectangle r, Font base, int minTam, Color c) {
+        Font f = ajustarFuente(g, s, base, minTam, r.width - 24);
+        textoEnCaja(g, s, r, f, c);
+        return f;
+    }
+
+    private Font ajustarFuente(Graphics2D g, String s, Font base, int minTam, int maxAncho) {
+        Font f = base;
+        int tam = base.getSize();
+        while (tam > minTam && g.getFontMetrics(f).stringWidth(s) > maxAncho) {
+            tam--;
+            f = base.deriveFont((float) tam);
+        }
+        return f;
     }
 
     private int parrafo(Graphics2D g, String s, int x, int y, int ancho, Font f, Color c) {
