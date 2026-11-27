@@ -1,0 +1,132 @@
+====================================================================
+  ESCAPE ROOM DE ÁLGEBRA 2.5D — GUÍA PARA DESARROLLADORES
+====================================================================
+
+1. DESCRIPCIÓN GENERAL
+----------------------
+Juego educativo en primera persona (motor Raycasting 2.5D estilo DOOM)
+desarrollado en Java puro con Swing/AWT, sin librerías externas.
+El jugador explora un aula en 2.5D, interactúa con objetos repartidos
+en el escenario (pizarra, libro en una mesa, laptop prendida, hoja en
+el suelo, podio, etc.) para resolver problemas de álgebra generados
+dinámicamente, y debe desbloquear la puerta de salida antes de que se
+agote el tiempo.
+
+Características principales:
+- Motor Raycaster 2.5D con Z-Buffer, niebla por distancia y minimapa.
+- Generador procedural de problemas algebraicos con explicación paso a paso.
+- Menú Toggle para activar/desactivar tipos de ejercicios antes de jugar.
+- Persistencia de puntajes en texto plano (.txt) legible tanto para la persona comun y
+  por el propio programa.
+
+
+2. REQUISITOS, COMPILACIÓN Y EJECUCIÓN
+--------------------------------------
+- JDK 8 o superior (recomendado JDK 17+).
+- Codificación obligatoria: UTF-8 (el código usa tildes, ñ, −, ², ≥, ≤, →).
+
+Compilar y ejecutar desde consola (parado en la carpeta src/):
+    javac -encoding UTF-8 proyecto_algebra/app/Main.java
+    java proyecto_algebra.app.Main
+
+Desde un IDE (NetBeans / IntelliJ / Eclipse):
+- Verificar que el encoding del proyecto esté en UTF-8.
+- Ejecutar la clase principal: proyecto_algebra.app.Main
+
+
+3. ARQUITECTURA Y ESTRUCTURA DE ARCHIVOS (PATRÓN MVC)
+-----------------------------------------------------
+src/proyecto_algebra/
+├── app/
+│   └── Main.java                 -> Punto de entrada; crea Juego y VentanaJuego.
+├── modelo/                       -> Lógica pura (sin dependencias de Swing/AWT).
+│   ├── Config.java               -> Constantes de puntaje, límites y ruta del .txt.
+│   ├── Estado.java               -> Máquina de estados (MENU, TEMAS, RECORDS,
+│   │                                EXPLORANDO, RESOLVIENDO, EXPLICANDO, PAUSA,
+│   │                                VICTORIA, DERROTA).
+│   ├── TipoProblema.java         -> Catálogo de tipos de ejercicios (alimenta el Toggle).
+│   ├── Dificultad.java           -> Tiempo, penalizaciones, multiplicador y salas.
+│   ├── Problema.java             -> Estructura inmutable de un ejercicio y mezcla de opciones.
+│   ├── GeneradorProblemas.java   -> Genera ecuaciones al azar y sus pasos de resolución.
+│   ├── Estacion.java             -> Objeto interactivo en el aula (posición, sprite, estado).
+│   ├── MapaAula.java             -> Matriz 2D de muros (14x22), muebles, colisiones y jugador.
+│   ├── Puntuacion.java           -> Modelo de récord y serialización a línea CSV (;).
+│   ├── RegistroRecords.java      -> Lectura/escritura del archivo .txt de récords.
+│   └── Juego.java                -> Controlador central: reglas, temporizador, Toggle y flujo.
+└── vista/                        -> Renderizado y entrada de usuario (teclado/ratón).
+    ├── VentanaJuego.java         -> JFrame principal (900x640, no redimensionable).
+    ├── Renderizador3D.java       -> Raycaster DDA, Z-Buffer, texturas 64x64 y minimapa.
+    └── PanelJuego.java           -> Game loop (~60 FPS), eventos, HUD y pantallas UI.
+
+NOTA DE MANTENIMIENTO:
+No volver a agregar archivos obsoletos de la v1 (BancoProblemas.java,
+Registro.java, RegistroPuntajes.java), ya que rompen la compilación.
+
+
+4. CÓMO EXTENDER EL JUEGO (GUÍAS RÁPIDAS)
+-----------------------------------------
+
+A) AGREGAR UN NUEVO TIPO DE EJERCICIO
+1. modelo/TipoProblema.java:
+   Añade la nueva constante al enum con su nombre y ejemplo (aparecerá
+   automáticamente en el menú Toggle).
+2. modelo/GeneradorProblemas.java:
+   - Agrega el nuevo case en generar(...).
+   - Crea el método generador eligiendo primero la solución entera y
+     construyendo la ecuación, opciones falsas y pasos explicativos.
+3. modelo/Dificultad.java:
+   (Opcional) Inclúyelo en el arreglo tipos[] de FACIL, MEDIO o DIFICIL.
+4. vista/PanelJuego.java:
+   Si superas 10 tipos en TipoProblema, ajusta la cuadrícula de botones
+   btnTemas[] en crearRectangulos() y dibujarTemas().
+
+B) MODIFICAR EL MAPA DEL AULA O AGREGAR OBJETOS INTERACTIVOS
+1. Paredes y distribución:
+   Edita MapaAula.WALL_GRID manteniendo exactamente 14 columnas x 22 filas:
+     '#' = Pared | 'W' = Pizarra | 'D' = Puerta | 'O' = Columna | '.' = Libre
+2. Mobiliario decorativo / colisiones:
+   Agrega instancias de Mueble en MapaAula.cargarMuebles() indicando
+   coordenadas (x, y), textura, escala, si va en pared alta y radio de colisión.
+3. Nuevos objetos interactivos (estaciones):
+   - Define una nueva constante SPR_* en Estacion.java si necesita sprite propio.
+   - Dibuja su textura 64x64 en Renderizador3D.generarTexturas() (el valor
+     0x000000 se interpreta como píxel transparente).
+   - Añade su entrada en el arreglo plantillas[][] dentro de
+     MapaAula.configurarEstaciones(List<Problema>).
+
+C) REEMPLAZAR TEXTURAS PROCEDURALES POR IMÁGENES REALES (.PNG)
+En vista/Renderizador3D.java, todas las texturas se almacenan en el mapa
+`texturas` como arreglos `int[64 * 64]` (RGB). Para cargar archivos PNG:
+- Usa ImageIO.read(...) redimensionado a 64x64.
+- Extrae los píxeles con BufferedImage.getRGB(0, 0, 64, 64, arr, 0, 64).
+- Para sprites con transparencia, convierte los píxeles con alpha == 0 a 0.
+
+D) GESTIÓN DEL ARCHIVO DE RÉCORDS (.txt)
+- Ruta configurable en: modelo/Config.java -> ARCHIVO_RECORDS.
+- Codificación: UTF-8, separado por punto y coma (;).
+- Las líneas que inician con '#' son comentarios y el lector las ignora.
+- Formato exacto de cada línea:
+  fecha;nombre;DIFICULTAD;victoria;salas;totalSalas;puntaje;tiempoRestante
+- Ejemplo:
+  2026-11-24 08:25;Pedro;MEDIO;true;6;6;1420;185
+- Si agregas un nuevo campo a Puntuacion.java, actualiza aLinea(),
+  desdeLinea() (incluyendo la validación de p.length) y la cabecera en
+  RegistroRecords.asegurarArchivo().
+
+
+5. CONSIDERACIONES TÉCNICAS IMPORTANTES
+---------------------------------------
+- Separación Modelo/Vista: no importar javax.swing ni java.awt dentro de
+  proyecto_algebra.modelo para mantener la lógica portable a otros motores
+  (LibGDX, JavaFX, Android, etc.).
+- Seguridad del estado PAUSA: Juego.alternarPausa() guarda
+  `estadoAntesDePausa` para volver correctamente a EXPLORANDO o RESOLVIENDO.
+  El temporizador solo descuenta tiempo en EXPLORANDO y RESOLVIENDO.
+- Rendimiento del Raycaster: Renderizador3D trabaja a resolución interna
+  450x320 escalada por vecino más cercano (Nearest Neighbor) a 900x640.
+  Si se sube la resolución interna a 900x640+, considerar paralelizar los
+  bucles de renderPisoYTecho() y renderParedes() por filas/columnas.
+- Control de teclas pegadas: al entrar a RESOLVIENDO o PAUSA desde
+  EXPLORANDO, PanelJuego limpia el arreglo `teclas[]` para evitar que el
+  jugador siga caminando al volver al aula.
+

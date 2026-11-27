@@ -1,0 +1,5 @@
+agregar un menu principal
+        agregar un ranking de puntajes
+        agregar dificultades diferentes o opciones de que tipos de ejercicios puede aparecer
+        agregar el elegir un nombre para guardar en ranking de puntajes
+agregar un medidor de puntaje durante el juego y al final del juego

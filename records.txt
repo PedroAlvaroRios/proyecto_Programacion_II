@@ -1,0 +1,2 @@
+# ESCAPE ROOM DE ALGEBRA - REGISTRO DE RECORDS
+# Formato: fecha;nombre;DIFICULTAD;victoria;salas;totalSalas;puntaje;tiempoRestante
