@@ -1,6 +1,6 @@
-package proyecto_de_algebra.vista;
+package vista;
 
-import proyecto_de_algebra.modelo.*;
+import modelo.*;
 
 import javax.swing.JFrame;
 

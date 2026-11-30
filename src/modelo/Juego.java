@@ -1,4 +1,4 @@
-package proyecto_de_algebra.modelo;
+package modelo;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;

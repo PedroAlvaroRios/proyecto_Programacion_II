@@ -1,7 +1,7 @@
-package proyecto_de_algebra.vista;
+package vista;
 
-import proyecto_de_algebra.modelo.Estacion;
-import proyecto_de_algebra.modelo.MapaAula;
+import modelo.Estacion;
+import modelo.MapaAula;
 
 import java.awt.Color;
 import java.awt.Graphics2D;

@@ -1,4 +1,4 @@
-package proyecto_de_algebra.modelo;
+package modelo;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

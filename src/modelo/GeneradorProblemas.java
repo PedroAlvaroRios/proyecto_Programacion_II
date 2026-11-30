@@ -1,4 +1,4 @@
-package proyecto_de_algebra.modelo;
+package modelo;
 
 import java.util.ArrayList;
 import java.util.Collections;

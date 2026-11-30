@@ -1,13 +1,13 @@
-package proyecto_de_algebra.vista;
+package vista;
 
-import proyecto_de_algebra.modelo.Config;
-import proyecto_de_algebra.modelo.Dificultad;
-import proyecto_de_algebra.modelo.Estacion;
-import proyecto_de_algebra.modelo.Estado;
-import proyecto_de_algebra.modelo.Juego;
-import proyecto_de_algebra.modelo.Problema;
-import proyecto_de_algebra.modelo.Puntuacion;
-import proyecto_de_algebra.modelo.TipoProblema;
+import modelo.Config;
+import modelo.Dificultad;
+import modelo.Estacion;
+import modelo.Estado;
+import modelo.Juego;
+import modelo.Problema;
+import modelo.Puntuacion;
+import modelo.TipoProblema;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;

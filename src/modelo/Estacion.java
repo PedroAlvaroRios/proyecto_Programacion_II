@@ -1,4 +1,4 @@
-package proyecto_de_algebra.modelo;
+package modelo;
 
 public class Estacion {
     public static final int SPR_PIZARRA = 20;

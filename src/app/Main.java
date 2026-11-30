@@ -1,8 +1,8 @@
-package proyecto_de_algebra.app;
+package app;
 
 
-import proyecto_de_algebra.modelo.*;
-import proyecto_de_algebra.vista.*;
+import modelo.*;
+import vista.*;
 
 import javax.swing.SwingUtilities;
 

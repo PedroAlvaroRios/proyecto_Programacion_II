@@ -1,4 +1,4 @@
-package proyecto_de_algebra.modelo;
+package modelo;
 
 public enum TipoProblema {
     // --- Álgebra Básica ---

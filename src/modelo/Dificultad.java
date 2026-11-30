@@ -1,4 +1,4 @@
-package proyecto_de_algebra.modelo;
+package modelo;
 
 public enum Dificultad {
     FACIL("Fácil", 480, 15, 30, 10, 1, new TipoProblema[]{
